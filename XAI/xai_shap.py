@@ -132,6 +132,14 @@ def main():
             axis=0
         )
 
+    pd.DataFrame(
+        [
+            {"action_value": f"Q({a})", "feature": f, "mean_abs_shap": float(v)}
+            for a in ACTION_NAMES
+            for f, v in zip(OBSERVATION_FEATURES, mean_importance[a])
+        ]
+    ).to_csv(XAI_DIR / "shap_importance.csv", index=False)
+
     print("Creating SHAP visualization...")
 
     fig, axes = plt.subplots(

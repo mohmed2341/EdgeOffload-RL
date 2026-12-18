@@ -1,5 +1,7 @@
 # Q-Learning & Multi-Agent Training Technical Documentation
 
+> **Phase 3 note:** the environment was recalibrated (see `documentation/environment_documentation.md`, section 11) and the agents retrained. Numerical results quoted in the Phase 2 analysis below (e.g. ~46% violation rate) refer to the old configuration; current results are in the root `README.md` and `Person4_DQN_Evaluation/evaluation_report.md`.
+
 **Project:** Intelligent Task Offloading in Edge Computing Using Multi-Agent Reinforcement Learning  
 **Component:** Person 3 — Q-Learning & Training  
 **Author:** Ahmed Essam  

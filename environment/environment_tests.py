@@ -118,5 +118,45 @@ class TestEdgeComputingEnvironment(unittest.TestCase):
         self.env.step({i: 0 for i in range(5)})
         self.assertTrue(np.all(self.env.battery <= initial))
 
+    def test_battery_visibly_drains_under_local_execution(self):
+        """The battery feature must carry information over an episode."""
+        self.env.reset(seed=7)
+        for _ in range(100):
+            obs, *_ = self.env.step({i: 0 for i in range(5)})
+        self.assertLess(obs[0]["battery_fraction"], 0.6)
+        self.assertGreaterEqual(obs[0]["battery_fraction"], 0.0)
+
+    def test_low_battery_makes_energy_more_costly(self):
+        full = self.env._calculate_reward(300.0, 2.0, 600.0, 0.2, battery_fraction=1.0)
+        empty = self.env._calculate_reward(300.0, 2.0, 600.0, 0.2, battery_fraction=0.0)
+        self.assertLess(empty, full)
+
+    def test_reward_without_battery_argument_matches_full_battery(self):
+        self.assertAlmostEqual(
+            self.env._calculate_reward(300.0, 2.0, 600.0, 0.2),
+            self.env._calculate_reward(300.0, 2.0, 600.0, 0.2, battery_fraction=1.0),
+        )
+
+    def test_most_tasks_are_feasible_and_no_action_always_wins(self):
+        """Config sanity: deadlines are reachable and Local/Edge/Cloud all matter."""
+        env = EdgeComputingEnvironment()
+        env.reset(seed=1)
+        n, feasible, best = 3000, 0, np.zeros(3)
+        for _ in range(n):
+            t = env._generate_task()
+            lat = [env._calculate_local(t)[0], env._calculate_edge(t, 2)[0], env._calculate_cloud(t, 1)[0]]
+            ok = [i for i in range(3) if lat[i] <= t["deadline_ms"]]
+            if ok:
+                feasible += 1
+                best[min(ok, key=lambda i: lat[i])] += 1
+        self.assertGreater(feasible / n, 0.80)
+        self.assertTrue(np.all(best / n > 0.10), f"best-action shares: {best / n}")
+
+    def test_step_info_contains_per_device_outcome(self):
+        _, _, _, _, info = self.env.step({i: i % 3 for i in range(5)})
+        for outcome in info["per_device"].values():
+            for key in ("action_name", "latency_ms", "energy_j", "deadline_met", "reward"):
+                self.assertIn(key, outcome)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

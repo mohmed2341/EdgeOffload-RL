@@ -32,9 +32,9 @@ OBSERVATION_DIM: Final[int] = len(OBSERVATION_FEATURES)
 class DeviceConfig:
     local_cpu_ghz: float = 2.0
     local_power_w: float = 3.0
-    battery_capacity_j: float = 15000.0
+    battery_capacity_j: float = 200.0
     initial_battery_fraction: float = 1.0
-    uplink_bandwidth_mbps: float = 20.0
+    uplink_bandwidth_mbps: float = 80.0
     radio_power_w: float = 1.5
     edge_network_latency_ms: float = 10.0
 
@@ -58,9 +58,9 @@ class TaskConfig:
     max_size_mb: float = 5.0
     min_cpu_cycles_giga: float = 0.2
     max_cpu_cycles_giga: float = 2.0
-    min_deadline_ms: float = 100.0
-    max_deadline_ms: float = 1000.0
-    energy_budget_j: float = 500.0
+    min_deadline_ms: float = 150.0
+    max_deadline_ms: float = 1200.0
+    energy_budget_j: float = 3.0
 
 @dataclass(frozen=True)
 class RewardWeights:
@@ -68,6 +68,9 @@ class RewardWeights:
     energy: float = 0.20
     deadline_violation: float = 1.00
     edge_load: float = 0.10
+    # Energy penalty is scaled by 1 + multiplier * (1 - battery_fraction), so a
+    # drained battery makes energy-hungry local execution more costly.
+    low_battery_energy_multiplier: float = 2.0
 
 @dataclass(frozen=True)
 class SimulationConfig:

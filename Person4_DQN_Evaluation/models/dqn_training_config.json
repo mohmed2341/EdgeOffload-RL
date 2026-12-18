@@ -43,9 +43,9 @@
     "device": {
       "local_cpu_ghz": 2.0,
       "local_power_w": 3.0,
-      "battery_capacity_j": 15000.0,
+      "battery_capacity_j": 200.0,
       "initial_battery_fraction": 1.0,
-      "uplink_bandwidth_mbps": 20.0,
+      "uplink_bandwidth_mbps": 80.0,
       "radio_power_w": 1.5,
       "edge_network_latency_ms": 10.0
     },
@@ -64,15 +64,16 @@
       "max_size_mb": 5.0,
       "min_cpu_cycles_giga": 0.2,
       "max_cpu_cycles_giga": 2.0,
-      "min_deadline_ms": 100.0,
-      "max_deadline_ms": 1000.0,
-      "energy_budget_j": 500.0
+      "min_deadline_ms": 150.0,
+      "max_deadline_ms": 1200.0,
+      "energy_budget_j": 3.0
     },
     "reward": {
       "latency": 0.4,
       "energy": 0.2,
       "deadline_violation": 1.0,
-      "edge_load": 0.1
+      "edge_load": 0.1,
+      "low_battery_energy_multiplier": 2.0
     }
   },
   "final_epsilon": 0.05,

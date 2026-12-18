@@ -156,6 +156,35 @@ def main():
     for feature, weight in explanation.as_list():
         print(f"{feature}: {weight:.6f}")
 
+    # Persist the explanation together with the real outcome of that decision.
+    import json
+
+    row = agent_data.iloc[selected_index]
+    pd.DataFrame(
+        [{"condition": f, "contribution": float(w)} for f, w in explanation.as_list()]
+    ).to_csv(XAI_DIR / "lime_contributions.csv", index=False)
+    (XAI_DIR / "lime_selected_decision.json").write_text(
+        json.dumps(
+            {
+                "agent_id": AGENT_ID,
+                "episode": int(row["episode"]),
+                "step": int(row["step"]),
+                "selected_action": ACTION_NAMES[int(selected_action)],
+                "q_values": {n: float(q_values[selected_index][i]) for i, n in enumerate(ACTION_NAMES)},
+                "decision_margin": float(margins[selected_index]),
+                "state": {f: float(row[f]) for f in OBSERVATION_FEATURES},
+                "outcome": {
+                    "latency_ms": float(row["latency_ms"]),
+                    "energy_j": float(row["energy_j"]),
+                    "deadline_met": bool(row["deadline_met"]),
+                    "reward": float(row["reward"]),
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
 
 if __name__ == "__main__":
     main()

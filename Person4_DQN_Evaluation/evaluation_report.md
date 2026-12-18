@@ -1,8 +1,9 @@
+
 # Performance Evaluation Report: Multi-Agent Q-Learning vs. Deep Q-Network (DQN)
 
 **Project:** Intelligent Task Offloading in Edge Computing Using Multi-Agent Reinforcement Learning  
-**Component:** Person 4 — DQN & Performance Evaluation  
-**Author:** Omnya Ayman  
+**Component:** Person 4 - DQN & Performance Evaluation  
+**Author:** Omnya Ayman
 
 ---
 
@@ -19,7 +20,7 @@ This report documents the implementation, training, and empirical evaluation of 
 Implemented in `dqn.py` (`DQNNetwork`), each of the five device agents uses a feed-forward neural network mapping the 9-dimensional continuous observation vector to 3 action Q-values:
 
 - **Input Layer (9 features):** `task_size_mb`, `cpu_cycles_giga`, `deadline_ms`, `battery_fraction`, `local_cpu_ghz`, `edge_load_fraction`, `edge_network_latency_ms`, `uplink_bandwidth_mbps`, `cloud_extra_latency_ms`.
-- **Feature Scaling:** Element-wise division by domain-informed scale factors (`(5.0, 2.0, 1000.0, 1.0, 4.0, 1.0, 50.0, 50.0, 100.0)`) via a registered PyTorch buffer so features spanning different orders of magnitude (e.g., `deadline_ms` up to `1000.0` vs. `battery_fraction` in `[0, 1]`) contribute balanced gradients.
+- **Feature Scaling:** Element-wise division by domain-informed scale factors (`(5.0, 2.0, 1000.0, 1.0, 4.0, 1.0, 50.0, 50.0, 100.0)`) via a registered PyTorch buffer so features spanning different orders of magnitude contribute balanced gradients.
 - **Hidden Layers:** Two fully connected layers of `128` neurons each with `ReLU` activations (`kaiming_uniform_` weight initialization, zero biases).
 - **Output Layer (3 Q-values):** Linear layer (`xavier_uniform_` initialization) predicting `[Q(Local), Q(Edge), Q(Cloud)]`.
 - **Device Support:** Automatic selection of CUDA GPU when available, with CPU execution fallback.
@@ -35,11 +36,14 @@ Sequential transitions $(s_t, a_t, r_t, s_{t+1}, \text{done}_t)$ generated durin
 ## 4. Target Network Explanation
 
 Computing Bellman targets from the same network being updated creates a moving-target instability. Each `DQNPolicy` maintains:
+
 - An **Online Network** ($\theta$) updated by Adam gradient descent.
 - A **Target Network** ($\theta^-$) initialized with identical weights, kept in evaluation mode, and synchronized to $\theta$ every `100` training updates.
 
 For each mini-batch sample, the Bellman target is:
+
 $$y = \begin{cases} r & \text{if } \text{done} = \text{True} \\ r + \gamma \max_{a'} Q_{\text{target}}(s', a'; \theta^-) & \text{if } \text{done} = \text{False} \end{cases}$$
+
 with discount factor $\gamma = 0.95$, Smooth L1 (Huber) loss, and gradient norm clipping (`max_norm = 10.0`).
 
 ---
@@ -74,82 +78,91 @@ From `models/dqn_training_config.json`:
 
 ## 7. Evaluation Methodology
 
-Both algorithms were evaluated using `evaluation.py` under strictly identical conditions:
-- **Environment:** `EdgeComputingEnvironment(DEFAULT_CONFIG)` (5 devices, 100 steps/episode).
-- **Checkpoints:** Existing `Q_learning/models/q_tables.pkl` (unmodified) and trained `models/dqn_agents.pt`.
-- **Evaluation Episodes:** `100` episodes with fixed seeds `10000..10099`.
-- **Exploration:** Disabled (`explore=False`, pure greedy policy).
-- **Metrics:** Computed directly from `info["metrics"]`: Average Cumulative Reward (5 devices), Average Latency (ms), Average Energy (J), Deadline Violation Rate (%), and Edge Resource Utilization (%).
+Three complementary evaluation methods are implemented in `evaluation.py`:
+
+1. **Multi-metric performance evaluation.** Each trained system is run greedily (`explore=False`, no learning) for `100` episodes of `100` steps with `5` devices and the metrics are taken from `info["metrics"]`: cumulative reward, latency, device energy, deadline-violation rate and Edge utilization.
+2. **Baseline comparison.** The same episodes are replayed with five non-learning policies: Random, All-Local, All-Edge, All-Cloud and a rule-based *Greedy-Latency* policy (picks the action with the lowest estimated contention-free latency). This shows whether learning adds value at all.
+3. **Paired statistical tests.** Because Q-Learning and DQN are evaluated on identical seeds, per-episode differences are tested with a paired t-test and a Wilcoxon signed-rank test, and the effect size is reported (paired Cohen's d).
+
+**Fairness / no leakage.** Both algorithms share the same environment configuration and the same evaluation seeds `10000..10099`. Training used seeds `42..2541`, so no evaluation episode was seen during training. The checkpoints are `Q_learning/models/q_tables.pkl` and `models/dqn_agents.pt`, both trained on the final (Phase 3) environment.
 
 ---
 
-## 8. Q-Learning vs. DQN Results
+## 8. Results
 
-Across 100 greedy evaluation episodes (`comparison_results.csv` and `results/comparison_summary.json`):
+### 8.1 Q-Learning vs. DQN
 
-- **Average Cumulative Reward (5 devices):** Q-Learning achieved `47.3581` (std `17.27`), while DQN achieved `43.9716` (std `17.54`). Both substantially outperform the uniform random baseline (`-169.47` from `Q_learning/results/evaluation_summary.json`).
-- **Average Latency:** Q-Learning averaged `559.95 ms` (std `17.67 ms`) compared to `620.42 ms` (std `20.59 ms`) for DQN.
-- **Average Energy Consumption:** Virtually identical at `1.3920 J` (Q-Learning) vs. `1.3928 J` (DQN).
-- **Deadline Violation Rate:** Virtually identical at `45.91%` (Q-Learning) vs. `45.95%` (DQN).
-- **Edge Resource Utilization:** DQN utilized the Edge server more actively at `24.41%` vs. `21.44%` for Q-Learning.
+| Metric | Q-Learning | DQN |
+|---|---:|---:|
+| Average cumulative reward (5 devices) | 263.52 | 260.49 |
+| Average latency (ms) | 330.9 | 335.3 |
+| Average energy per device (J) | 0.467 | 0.441 |
+| Deadline violation rate | 16.06% | 15.99% |
+| Edge utilization | 22.60% | 28.76% |
+| Action share Local / Edge / Cloud | 17.9% / 22.3% / 59.8% | 16.9% / 60.0% / 23.1% |
+
+### 8.2 All policies
+
+| Policy | Avg reward | Latency (ms) | Energy (J) | Violation rate |
+|---|---:|---:|---:|---:|
+| Random | 168.90 | 415.8 | 0.821 | 25.5% |
+| All-Local | 9.06 | 549.0 | 1.647 | 38.2% |
+| All-Edge | 176.81 | 422.6 | 0.413 | 26.2% |
+| All-Cloud | 218.54 | 380.2 | 0.413 | 22.0% |
+| Greedy-Latency (rule-based) | 260.04 | 322.8 | 0.461 | 16.6% |
+| **Q-Learning** | 263.52 | 330.9 | 0.467 | 16.1% |
+| **DQN** | 260.49 | 335.3 | 0.441 | 16.0% |
+
+Figures: `performance_comparison.png` (Q-Learning vs DQN) and `results/baseline_comparison.png` (all policies).
+
+### 8.3 Statistical significance (DQN minus Q-Learning, paired over 100 seeds)
+
+| Metric | Mean difference | t-test p | Wilcoxon p | Cohen's d | Significant (both p<0.05) |
+|---|---:|---:|---:|---:|---|
+| average cumulative reward | -3.0344 | 1.02e-12 | 1.25e-10 | -0.82 | yes |
+| average latency ms | +4.4087 | 1.34e-17 | 1.06e-13 | +1.04 | yes |
+| average energy j | -0.0262 | 1.13e-46 | 3.90e-18 | -2.64 | yes |
+| deadline violation rate | -0.0007 | 2.52e-01 | 2.75e-01 | -0.12 | no |
 
 ---
 
 ## 9. Comparison Tables
 
-### 9.1 Primary Evaluation Metrics (100 Episodes, Seeds 10000–10099)
-
-| Metric | Q-Learning | DQN |
-|---|---|---|
-| Average Reward (5 devices) | 47.3581 | 43.9716 |
-| Average Latency | 559.95 ms | 620.42 ms |
-| Average Energy | 1.3920 J | 1.3928 J |
-| Deadline Violation Rate | 45.91% | 45.95% |
-| Edge Utilization | 21.44% | 24.41% |
-
-### 9.2 Action Selection Distribution
-
-| Action | Q-Learning | DQN |
-|---|---|---|
-| `LOCAL` (0) | 76.90% | 69.53% |
-| `EDGE` (1) | 8.47% | 25.16% |
-| `CLOUD` (2) | 14.63% | 5.31% |
+See sections 8.1 to 8.3; the learning curves are in `results/dqn_learning_curve.png` and `Q_learning/results/q_learning_curve.png`.
 
 ---
 
 ## 10. Performance Graph Interpretation
 
-- **DQN Training Curve (`results/dqn_learning_curve.png`):** Total episode reward rises from `-170.83` (raw Episode 1) to `-4.16` (50-episode moving average at Episode 750), turns positive (`+19.96` 50-episode MA) by Episode 1000, and stabilizes around `+37` to `+39.23` (50-episode MA at Episode 2500, with a raw Episode 2500 total reward of `+38.90`) from Episode 1500 through Episode 2500 as $\varepsilon$ reaches `0.05`. Smooth L1 loss remains bounded around `0.2401` (50-episode MA at Episode 2500; raw Episode 2500 mean loss `0.2459`) throughout training without divergence.
-- **Performance Comparison (`performance_comparison.png`):** The bar charts confirm that Q-Learning and DQN achieve nearly identical energy consumption (`1.3920 J` vs. `1.3928 J`) and deadline violation rates (`45.91%` vs. `45.95%`), while Q-Learning achieves better average latency (`559.95 ms` vs. `620.42 ms`) and higher average cumulative reward (`47.3581` vs. `43.9716`). Conversely, DQN achieves higher Edge resource utilization (`24.41%` vs. `21.44%`), driven by offloading `25.16%` of tasks to the Edge server compared to `8.47%` for Q-Learning.
+- Both learned systems clearly separate from Random, All-Local, All-Edge and All-Cloud (see `results/baseline_comparison.png`): their reward is about 1.5x the random policy and their violation rate falls from about 25% to about 16%.
+- All-Local is by far the worst policy in the Phase 3 environment (violation rate about 38%); Local execution is only attractive for small CPU demands.
+- The two algorithms reach almost identical aggregate numbers but use *different strategies* (section 11).
 
 ---
 
 ## 11. Discussion of Results
 
-Under the tested `DEFAULT_CONFIG` setup, Tabular Q-Learning achieved higher average cumulative reward (`47.3581` vs. `43.9716`) and lower average latency (`559.95 ms` vs. `620.42 ms`), whereas DQN achieved higher Edge server utilization (`24.41%` vs. `21.44%`) and nearly identical energy consumption (`1.3928 J` vs. `1.3920 J`) and deadline violation rate (`45.95%` vs. `45.91%`). This outcome is **specific to `DEFAULT_CONFIG` and the tested training budget**, rather than a general conclusion about DQN versus Tabular Q-Learning:
+**Learning works.** Both algorithms learned a policy that is far better than any fixed or random policy, and about as good as the strong hand-crafted Greedy-Latency rule (Q-Learning +3.5 reward relative to it, DQN +0.4). The violation rate of about 16% is close to the floor set by the environment: roughly 14% of generated tasks cannot meet their deadline with any action.
 
-1. **Compact Reachable State Space under `DEFAULT_CONFIG`:** Five of the nine observation features (`local_cpu_ghz`, `edge_network_latency_ms`, `uplink_bandwidth_mbps`, `cloud_extra_latency_ms`, and `battery_fraction` remaining above `0.60`) stay constant or within a single bin under `DEFAULT_CONFIG`. As a result, Q-Learning's domain-tuned `StateDiscretizer` collapses the reachable state space to only **300 discrete states** (out of `109,350` theoretical bins), all of which are visited repeatedly across 2,500 episodes.
-2. **Unequal Update Budget & Function Approximation:** Because `train_every_n_steps = 5` and training begins only after `batch_size = 64` transitions are buffered, each DQN agent performed **`49,988`** mini-batch gradient updates (`total_training_steps` in `models/dqn_training_config.json`), compared to `250,000` direct per-step tabular updates per Q-Learning agent. On a small 300-state problem, exact tabular updates can converge with less estimation bias than a neural network trained with fewer updates.
-3. **Multi-Agent Non-Stationarity & Edge Contention:** Because all five agents learn independently while sharing the Edge server, concurrent `EDGE` selections split Edge CPU capacity (`40.0 / edge_tasks_count`) and incur the `edge_load` reward penalty (`0.10`). DQN selected `EDGE` nearly 3x more often (`25.16%` vs. `8.47%`), explaining both its higher Edge utilization (`24.41%` vs. `21.44%`) and its higher average latency (`620.42 ms` vs. `559.95 ms`) when multiple devices contended for the Edge server.
+**Q-Learning is slightly but significantly better in reward.** The mean reward difference is -3.03 for DQN (about 1.2% of the reward), with p < 1e-9 in both tests and a paired effect size of d = -0.82. It is statistically reliable but practically small. Q-Learning is also about 4 ms faster per task, whereas DQN uses about 6% less device energy. The deadline-violation rates are not significantly different.
+
+**Different strategies.** Q-Learning sends most tasks to the Cloud (60%), which is contention-free; DQN prefers the Edge (60%), which is lower-latency when the Edge is not congested but more exposed to contention (Edge utilization 28.8% vs 22.6%). DQN's Edge preference is consistent with its lower energy (short radio transmissions) and slightly higher latency under contention.
+
+**Why tabular Q-Learning is competitive.** Only three task features vary continuously (size, CPU demand, deadline) plus Edge load and battery; the other four features are constants in this simulation, so a coarse discretization captures most of the useful information and the DQN's advantage (smooth generalization over continuous inputs) has little room to show.
 
 ---
 
 ## 12. Advantages and Limitations
 
-### DQN Advantages (Architectural)
-- Operates directly on continuous 9-dimensional states without manual bin-edge discretization.
-- Avoids tabular state-space explosion when hardware, bandwidth, or battery parameters vary dynamically across episodes.
+| | Q-Learning | DQN |
+|---|---|---|
+| Advantages | Fast to train (about 45 s for 2,500 episodes), transparent table, best reward here | Handles continuous state without hand-chosen bins, lower energy, scales to richer states |
+| Limitations | Depends on manually chosen bins; state space grows quickly with more varying features | Slower (about 6 min), needs replay buffer and target network, less interpretable (needs SHAP/LIME) |
 
-### DQN & Experiment Limitations
-- **Static Environment Configuration:** Both algorithms were trained and evaluated only under `DEFAULT_CONFIG`; continuous-state generalization under varying device speeds, bandwidths, or low-battery regimes was not experimentally tested here.
-- **Single Training Seed:** DQN was trained with a single seed (`seed = 42`), so variance across different training initializations was not measured.
-- **Reduced Gradient Update Budget:** Using `train_every_n_steps = 5` (`49,988` updates per agent) reduced CPU training time but gave DQN roughly one-fifth as many parameter updates as Q-Learning's `250,000` step-level updates.
-- **No Hyperparameter Sweep:** Default/initial hyperparameters (`lr = 0.001`, `hidden_dims = (128, 128)`, `target_update_freq = 100`) were used without an exhaustive grid search.
-- **Independent-Agent Non-Stationarity:** Each agent treats other devices as part of the environment without centralized training or inter-agent communication, which can amplify contention on the shared Edge server.
-- **Higher Per-Step Compute:** Neural forward/backward passes are more computationally expensive than $O(1)$ Q-table lookups.
+General limitations: a simplified simulator (device-side energy only, no queueing), independent learners (no explicit communication), one training run (one seed) per algorithm, and evaluation on the same simulator used for training.
 
 ---
 
 ## 13. Conclusion
 
-Multi-Agent DQN was successfully implemented, unit-tested, trained for 2,500 episodes (`49,988` gradient updates per agent), and evaluated against Tabular Q-Learning under identical conditions (`100` episodes, seeds `10000`–`10099`, `explore=False`). During training, DQN improved total episode reward from `-170.83` (raw Episode 1) to `+38.90` (raw Episode 2500; `+39.23` 50-episode moving average), and achieved `+43.9716` in greedy evaluation—far above the `-169.47` random baseline—while matching Q-Learning on energy (`1.3928 J` vs. `1.3920 J`) and deadline violation rate (`45.95%` vs. `45.91%`). Under the tested `DEFAULT_CONFIG` setup, Q-Learning achieved better reward (`47.3581`) and lower latency (`559.95 ms` vs. `620.42 ms`), while DQN achieved higher Edge utilization (`24.41%` vs. `21.44%`).
+Both Multi-Agent Q-Learning and Multi-Agent DQN learn effective Local/Edge/Cloud offloading policies in the shared Edge environment: they beat all non-learning baselines on reward, latency and deadline violations and match a strong rule-based heuristic. Q-Learning obtains a slightly higher reward (+3.0, about 1.2%, significant), DQN a lower energy use, and neither is better on deadline violations. The practical choice depends on whether reward/simplicity (Q-Learning) or energy/scalability (DQN) matters more.

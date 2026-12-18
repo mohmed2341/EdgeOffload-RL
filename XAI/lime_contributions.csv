@@ -1,0 +1,10 @@
+condition,contribution
+deadline_ms <= 381.07,0.35666861297957086
+cpu_cycles_giga <= 0.59,-0.06638147304924195
+0.84 < battery_fraction <= 0.90,-0.012706282697046422
+task_size_mb > 3.92,0.00960286035690443
+0.26 < edge_load_fraction <= 0.29,-0.0013602112457329135
+cloud_extra_latency_ms <= 40.00,0.0
+local_cpu_ghz <= 2.00,0.0
+edge_network_latency_ms <= 10.00,0.0
+uplink_bandwidth_mbps <= 80.00,0.0

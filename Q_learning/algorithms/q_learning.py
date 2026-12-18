@@ -33,7 +33,7 @@ def default_feature_bin_edges() -> dict[str, tuple[float, ...]]:
     return {
         "task_size_mb": (0.9, 1.4, 2.0, 3.0, 4.0),
         "cpu_cycles_giga": (0.5, 0.85, 1.2, 1.55),
-        "deadline_ms": (250.0, 425.0, 600.0, 800.0),
+        "deadline_ms": (350.0, 550.0, 750.0, 950.0),
         "battery_fraction": (0.25, 0.60),
         "local_cpu_ghz": (1.5, 3.0),
         "edge_load_fraction": (0.30, 0.55),

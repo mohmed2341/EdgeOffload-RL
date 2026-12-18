@@ -29,10 +29,10 @@
         1.55
       ],
       "deadline_ms": [
-        250.0,
-        425.0,
-        600.0,
-        800.0
+        350.0,
+        550.0,
+        750.0,
+        950.0
       ],
       "battery_fraction": [
         0.25,
@@ -67,9 +67,9 @@
     "device": {
       "local_cpu_ghz": 2.0,
       "local_power_w": 3.0,
-      "battery_capacity_j": 15000.0,
+      "battery_capacity_j": 200.0,
       "initial_battery_fraction": 1.0,
-      "uplink_bandwidth_mbps": 20.0,
+      "uplink_bandwidth_mbps": 80.0,
       "radio_power_w": 1.5,
       "edge_network_latency_ms": 10.0
     },
@@ -88,15 +88,16 @@
       "max_size_mb": 5.0,
       "min_cpu_cycles_giga": 0.2,
       "max_cpu_cycles_giga": 2.0,
-      "min_deadline_ms": 100.0,
-      "max_deadline_ms": 1000.0,
-      "energy_budget_j": 500.0
+      "min_deadline_ms": 150.0,
+      "max_deadline_ms": 1200.0,
+      "energy_budget_j": 3.0
     },
     "reward": {
       "latency": 0.4,
       "energy": 0.2,
       "deadline_violation": 1.0,
-      "edge_load": 0.1
+      "edge_load": 0.1,
+      "low_battery_energy_multiplier": 2.0
     }
   },
   "discretizer_bins_per_feature": {
@@ -112,11 +113,11 @@
   },
   "theoretical_state_space_size": 109350,
   "agents_states_visited": {
-    "0": 300,
-    "1": 300,
-    "2": 300,
-    "3": 300,
-    "4": 300
+    "0": 458,
+    "1": 445,
+    "2": 467,
+    "3": 451,
+    "4": 470
   },
   "final_epsilon": 0.05
 }

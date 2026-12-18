@@ -96,13 +96,14 @@ class EdgeComputingEnvironment:
             d.radio_power_w * tx_ms / 1000.0,
         )
 
-    def _calculate_reward(self, latency_ms, energy_j, deadline_ms, edge_load):
+    def _calculate_reward(self, latency_ms, energy_j, deadline_ms, edge_load, battery_fraction=1.0):
         w = self.config.reward
         latency_ratio = min(latency_ms / deadline_ms, LATENCY_RATIO_CAP)
         energy_ratio = min(energy_j / self.config.task.energy_budget_j, ENERGY_RATIO_CAP)
         missed = float(latency_ms > deadline_ms)
+        battery_scale = 1.0 + w.low_battery_energy_multiplier * (1.0 - battery_fraction)
         return float(
-            1.0 - w.latency * latency_ratio - w.energy * energy_ratio
+            1.0 - w.latency * latency_ratio - w.energy * battery_scale * energy_ratio
             - w.deadline_violation * missed - w.edge_load * edge_load
         )
 
@@ -148,7 +149,10 @@ class EdgeComputingEnvironment:
                 latency, energy = self._calculate_cloud(task, cloud_count)
 
             missed = latency > task["deadline_ms"]
-            reward = self._calculate_reward(latency, energy, task["deadline_ms"], self.edge_load_fraction)
+            battery_fraction = float(np.clip(self.battery[i] / self.config.device.battery_capacity_j, 0.0, 1.0))
+            reward = self._calculate_reward(
+                latency, energy, task["deadline_ms"], self.edge_load_fraction, battery_fraction
+            )
             self.battery[i] = max(0.0, self.battery[i] - energy)
             rewards[i] = reward
             per_device[i] = {

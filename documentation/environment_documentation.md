@@ -43,7 +43,7 @@ The canonical order is `OBSERVATION_FEATURES` in `environment/config.py`. All te
 Tasks are sampled uniformly from the configured ranges:
 - Size: 0.5–5.0 MB
 - CPU demand: 0.2–2.0 Giga-cycles
-- Deadline: 100–1000 ms
+- Deadline: 150–1200 ms
 
 These are configurable simulation assumptions, not measurements from real devices.
 
@@ -100,13 +100,15 @@ latency_ratio = min(latency_ms / deadline_ms, 2.0)
 energy_ratio = min(energy_j / energy_budget_j, 2.0)
 deadline_violation = 1 if latency_ms > deadline_ms else 0
 
+battery_scale = 1 + 2.0 * (1 - battery_fraction)      # low battery -> energy costs more
+
 reward = 1
          - 0.40 * latency_ratio
-         - 0.20 * energy_ratio
+         - 0.20 * battery_scale * energy_ratio
          - 1.00 * deadline_violation
          - 0.10 * edge_load_fraction
 ```
-Weights and caps are defined in `environment/config.py`. The team must approve this shared definition before training; algorithm owners must not silently redefine it.
+Weights and caps are defined in `environment/config.py`. This definition is final for Phase 3; the Q-Learning and DQN checkpoints in this repository were trained on it.
 
 ## 9. API
 
@@ -172,3 +174,16 @@ Tests cover reset, observation count/order and finite values, seeded reproducibi
 6. Edge utilization is a model-based estimate over a configured fixed measurement window, with an assumed background load; it is not a physical-server measurement and does not model queue backlog.
 7. `terminated` remains false; episodes end via `truncated`.
 8. Results in `results/environment_results.md` are one-step sample results for seed 42, not multi-episode averages.
+
+## 11. Phase 3 calibration (final configuration)
+The Phase 2 defaults made the task unlearnable: with 20 Mbps uplink and up to 5 MB tasks only ~55% of tasks could meet their deadline under *any* action, Edge/Cloud were almost never best, and the battery (15 kJ) lost ~1% per episode so `battery_fraction` carried no information. The final values are:
+
+| Parameter | Phase 2 | Phase 3 | Why |
+|---|---:|---:|---|
+| `uplink_bandwidth_mbps` | 20 | 80 | Offloading must be able to meet deadlines |
+| Deadline range (ms) | 100–1000 | 150–1200 | Fewer physically impossible tasks |
+| `battery_capacity_j` | 15000 | 200 | Battery visibly drains within an episode |
+| `energy_budget_j` | 500 | 3 | Energy term of the reward becomes non-negligible |
+| `low_battery_energy_multiplier` | – | 2.0 | Makes `battery_fraction` relevant to the decision |
+
+Check (unit test `test_most_tasks_are_feasible_and_no_action_always_wins`): ~86% of tasks can meet the deadline with at least one action, and Local, Edge and Cloud are each the fastest feasible option for 20–35% of tasks. The remaining ~14% are infeasible for every action, so a violation-rate floor exists by construction.

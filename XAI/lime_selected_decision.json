@@ -1,0 +1,29 @@
+{
+  "agent_id": 0,
+  "episode": 5,
+  "step": 51,
+  "selected_action": "Local",
+  "q_values": {
+    "Local": 11.539878845214844,
+    "Edge": 10.022553443908691,
+    "Cloud": 9.998516082763672
+  },
+  "decision_margin": 1.5173254013061523,
+  "state": {
+    "task_size_mb": 4.726888656616211,
+    "cpu_cycles_giga": 0.2873270213603973,
+    "deadline_ms": 331.8688049316406,
+    "battery_fraction": 0.8901308178901672,
+    "local_cpu_ghz": 2.0,
+    "edge_load_fraction": 0.2708905637264251,
+    "edge_network_latency_ms": 10.0,
+    "uplink_bandwidth_mbps": 80.0,
+    "cloud_extra_latency_ms": 40.0
+  },
+  "outcome": {
+    "latency_ms": 143.663515318555,
+    "energy_j": 0.430990545955665,
+    "deadline_met": true,
+    "reward": 0.7602886400604184
+  }
+}
