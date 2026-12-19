@@ -3,12 +3,22 @@
 Run from the project root:
     python -m unittest agents.agent_tests -v
 """
+import csv
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
 from agents.agent import Agent, FixedActionPolicy, Policy, RandomPolicy, Transition
 from agents.multi_agent_system import MultiAgentSystem
+from agents.run_interaction_scenarios import (
+    DECISION_LOG_COLUMNS,
+    collect_episode_decisions,
+    scenario_hybrid_trained,
+    write_decision_log,
+)
 from environment.config import OBSERVATION_FEATURES, OffloadAction
 from environment.environment import EdgeComputingEnvironment
 
@@ -243,6 +253,92 @@ class TestEpisodes(unittest.TestCase):
                 agent.cumulative_reward, log.cumulative_rewards()[agent_id]
             )
             self.assertEqual(agent.steps, 100)
+
+
+class TestDecisionLog(unittest.TestCase):
+    def test_decision_log_columns_match_contract(self):
+        expected = (
+            "step",
+            "agent_id",
+            "algorithm",
+            *OBSERVATION_FEATURES,
+            "action",
+            "action_name",
+            "reward",
+            "latency_ms",
+            "energy_j",
+            "deadline_met",
+            "edge_utilization_after_step",
+        )
+        self.assertEqual(DECISION_LOG_COLUMNS, expected)
+        self.assertEqual(len(DECISION_LOG_COLUMNS), 19)
+
+    def test_decision_log_columns_are_unique_and_keep_observation_features(self):
+        self.assertEqual(len(DECISION_LOG_COLUMNS), len(set(DECISION_LOG_COLUMNS)))
+        obs_start = 3
+        obs_end = obs_start + len(OBSERVATION_FEATURES)
+        self.assertEqual(
+            list(DECISION_LOG_COLUMNS[obs_start:obs_end]),
+            list(OBSERVATION_FEATURES),
+        )
+
+    def test_collect_episode_decisions_500_rows_and_acted_observations(self):
+        policies = [RecordingPolicy(action=OffloadAction.EDGE) for _ in range(5)]
+        system = MultiAgentSystem([Agent(i, policies[i], explore=False) for i in range(5)])
+        algorithms = {i: ("Q-Learning" if i < 3 else "DQN") for i in range(5)}
+        log, rows = collect_episode_decisions(
+            system, EdgeComputingEnvironment(), algorithms, seed=42
+        )
+        self.assertEqual(len(log.steps), 100)
+        self.assertEqual(len(rows), 500)
+
+        obs_start = 3
+        obs_end = obs_start + len(OBSERVATION_FEATURES)
+        obs_edge_load_idx = obs_start + OBSERVATION_FEATURES.index("edge_load_fraction")
+        for step_idx in range(100):
+            for agent_id in range(5):
+                row = rows[step_idx * 5 + agent_id]
+                self.assertEqual(row[0], step_idx + 1)
+                self.assertEqual(row[1], agent_id)
+                self.assertEqual(row[2], algorithms[agent_id])
+                np.testing.assert_allclose(
+                    row[obs_start:obs_end],
+                    policies[agent_id].seen_states[step_idx],
+                )
+                post_step_edge_load = log.steps[step_idx].info["per_device"][agent_id][
+                    "edge_load_fraction"
+                ]
+                self.assertAlmostEqual(row[-1], post_step_edge_load)
+                if step_idx == 0:
+                    self.assertNotAlmostEqual(row[obs_edge_load_idx], row[-1])
+
+    def test_collect_episode_decisions_frozen_by_default(self):
+        policies = [RecordingPolicy(action=OffloadAction.LOCAL) for _ in range(5)]
+        system = MultiAgentSystem([Agent(i, policies[i], explore=False) for i in range(5)])
+        algorithms = {i: "Fixed" for i in range(5)}
+        collect_episode_decisions(system, EdgeComputingEnvironment(), algorithms, seed=42)
+        for policy in policies:
+            self.assertEqual(policy.updates, [])
+
+    def test_write_decision_log_writes_header_and_rows(self):
+        system = make_system(0)
+        algorithms = {i: ("Q-Learning" if i < 3 else "DQN") for i in range(5)}
+        _, rows = collect_episode_decisions(
+            system, EdgeComputingEnvironment(), algorithms, seed=42
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = Path(tmpdir) / "agent_decision_log.csv"
+            write_decision_log(rows, csv_path)
+            with csv_path.open("r", newline="", encoding="utf-8") as handle:
+                parsed = list(csv.reader(handle))
+        self.assertEqual(tuple(parsed[0]), DECISION_LOG_COLUMNS)
+        self.assertEqual(len(parsed) - 1, 500)
+
+    def test_hybrid_scenario_skips_when_checkpoint_missing(self):
+        missing = Path("/nonexistent/path/q_tables.pkl")
+        with mock.patch("agents.run_interaction_scenarios.Q_CHECKPOINT", missing):
+            text = scenario_hybrid_trained()
+        self.assertIn("Skipped trained hybrid scenario", text)
 
 
 if __name__ == "__main__":
